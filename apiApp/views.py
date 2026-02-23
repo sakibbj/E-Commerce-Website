@@ -1,14 +1,18 @@
+from django.http import HttpResponse
 import stripe
 from django.shortcuts import render
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from .serializers import *
 from .models import *
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
+from django.views.decorators.csrf import csrf_exempt
 
 # Create your views here.
 stripe.api_key = settings.STRIPE_SECRET_KEY
+endpoint_secret = settings.WEBHOOK_SECRET
 User = get_user_model()
 
 @api_view(['GET'])
@@ -187,3 +191,51 @@ def create_checkout_session(request):
         return Response({'data': checkout_session})
     except Exception as e:
         return Response({'error': str(e)}, status=400)
+
+
+@csrf_exempt
+def my_webhook_view(request):
+    playload = request.body
+    sig_header = request.META["HTTP_STRIPE_SIGNATURE"]
+    event = None
+
+    try:
+        event = stripe.Webhook.construct_event(
+            playload, sig_header, endpoint_secret
+        )
+    except ValueError as e:
+        #Invalid playload
+        return HttpResponse(status=400)
+    except stripe.error.SignatureVerificationError as e:
+        #Invalid signature
+        return HttpResponse(status=400)
+    
+    if (
+        event['type'] == 'checkout.session.completed'
+        or event['type'] == 'checkout.session.async_payment_succeeded'
+    ):
+        session = event['data']['object']
+        cart_code = session.get("metadata", {}).get("cart_code")
+        
+        fulfill_checkout(session, cart_code)
+    return HttpResponse(status=200)
+
+
+
+def fulfill_checkout(session, cart_code):
+    order = Order.objects.create(stripe_checkout_id=session["id"],
+                                 amount=session["amount_total"],
+                                 currency=session["currency"],
+                                 customer_email=session["customer_email"],
+                                 status="Paid")
+    print(session)
+
+    cart = Cart.objects.get(cart_code=cart_code)
+    cartitem = cart.cartitem.all()
+
+    for item in cartitem:
+        orderitem = OrderItem.objects.create(order=order, 
+                                             product=item.product, 
+                                             quantity=item.quantity)
+    cart.delete()
+    

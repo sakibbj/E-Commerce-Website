@@ -29,7 +29,8 @@ SECRET_KEY = 'django-insecure-v74p4_0t@0a7#h(%&n!0th*zt_o+z1g(q_m==&bu_r0nry!*l8
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['gonadal-filthily-noreen.ngrok-free.dev', '127.0.0.1']
+CSRF_TRUSTED_ORIGINS = ['https://gonadal-filthily-noreen.ngrok-free.dev']
 
 
 # Application definition
@@ -130,4 +131,5 @@ AUTH_USER_MODEL = "apiApp.CustomUser"
 
 
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY")
-STRIPE_PUBLIC_KEY = os.getenv("STRIPE_PUBLIC_KEY ")
+STRIPE_PUBLIC_KEY = os.getenv("STRIPE_PUBLIC_KEY")
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
