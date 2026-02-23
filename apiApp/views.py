@@ -1,13 +1,16 @@
+import stripe
 from django.shortcuts import render
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from .serializers import *
 from .models import *
 from rest_framework.response import Response
 from rest_framework.decorators import api_view
 
 # Create your views here.
-
+stripe.api_key = settings.STRIPE_SECRET_KEY
 User = get_user_model()
+
 @api_view(['GET'])
 def products_list(request):
     products = Product.objects.filter(featured=True)
@@ -98,6 +101,13 @@ def delete_review(request, pk):
     review.delete()
     return Response("Review deleted successfully!", status=204)
 
+@api_view(['DELETE'])
+def delete_cartitem(request, pk):
+    cartitem = CartItem.objects.get(id=pk)
+    cartitem.delete()
+    return Response("Cart Item Deleted Successfully!", status=204)
+
+
 
 @api_view(['POST'])
 def add_to_wishlish(request):
@@ -115,3 +125,65 @@ def add_to_wishlish(request):
     new_wishlist = Wishlist.objects.create(user=user, product=product)
     serializer = WishlistSerializers(new_wishlist)
     return Response(serializer.data)
+    
+@api_view(['GET'])
+def product_search(request):
+    query = request.query_params.get("query")
+    if not query:
+        return Response("No query provided", status=400)
+    
+    products = Product.objects.filter(
+        Q(name__icontains=query)|
+        Q(description__icontains=query)|
+        Q(category__name__icontains=query)
+    )
+    serializer = ProductListSerializers(products, many=True)
+    return Response(serializer.data)  
+
+
+
+@api_view(['POST'])
+def create_checkout_session(request):
+    cart_code = request.data.get("cart_code")
+    email = request.data.get("email")
+    cart = Cart.objects.get(cart_code=cart_code)
+    try:
+        checkout_session = stripe.checkout.Session.create(
+            customer_email= email,
+            payment_method_types=['card'],
+
+
+            line_items=[
+                {
+                    'price_data': {
+                        'currency': 'usd',
+                        'product_data': {'name': item.product.name},
+                        'unit_amount': int(item.product.price * 100),  # Amount in cents
+                    },
+                    'quantity': item.quantity,
+                }
+                for item in cart.cartitem.all()
+            ] + [
+                {
+                    'price_data': {
+                        'currency': 'usd',
+                        'product_data': {'name': 'VAT Fee'},
+                        'unit_amount': 500,  # $5 in cents
+                    },
+                    'quantity': 1,
+                }
+            ],
+
+
+           
+            mode='payment',
+            # success_url="http://localhost:3000/success",
+            # cancel_url="http://localhost:3000/cancel",
+
+            success_url="https://next-shop-self.vercel.app/success",
+            cancel_url="https://next-shop-self.vercel.app/failed",
+            metadata = {"cart_code": cart_code}
+        )
+        return Response({'data': checkout_session})
+    except Exception as e:
+        return Response({'error': str(e)}, status=400)

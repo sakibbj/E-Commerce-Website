@@ -11,6 +11,10 @@ urlpatterns = [
     path('add_review/', views.add_review, name='add_review'),
     path('update_review/<int:pk>/', views.update_review, name='update_review'),
     path('delete_review/<int:pk>/', views.delete_review, name='delete_review'),
+    path('delete_cartitem/<int:pk>/', views.delete_cartitem, name='delete_cartitem'),
     path('add_to_wishlish/', views.add_to_wishlish, name='add_to_wishlish'),
+    path('search/', views.product_search, name='serach'),
+
+    path('create_checkout_session/', views.create_checkout_session, name='create_checkout_session'),
 
 ]
